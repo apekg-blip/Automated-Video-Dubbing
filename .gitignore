@@ -1,0 +1,52 @@
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Downloaded source videos
+downloads/
+
+# Intermediate audio and temporary files
+temp/
+
+# Generated transcripts
+transcripts/
+
+# Final dubbed videos and processing reports
+outputs/
+
+# AI model caches
+.cache/
+models/
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Media files
+*.mp4
+*.mp3
+*.wav
+*.m4a
+*.webm
+
+# Temporary and log files
+*.part
+*.tmp
+*.log
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
