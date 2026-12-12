@@ -108,7 +108,6 @@ def synchronize_audio(manifest_path):
 
     total_samples = round(duration * SAMPLE_RATE)
 
-    # Create a silent audio timeline.
     timeline = np.zeros(
         total_samples,
         dtype=np.int16
@@ -117,6 +116,7 @@ def synchronize_audio(manifest_path):
     accelerated_segments = 0
     high_speed_segments = 0
     trimmed_segments = 0
+    inserted_segments = 0
 
     for index, segment in enumerate(
         tqdm(
@@ -129,20 +129,22 @@ def synchronize_audio(manifest_path):
         start = max(0.0, float(segment["start"]))
         end = min(duration, float(segment["end"]))
 
-        # Prevent overlap with the next segment.
+        # Allow up to 0.75 seconds of available silence
+        # without overlapping the next speech segment.
         if index + 1 < len(segments):
+
             next_start = float(
                 segments[index + 1]["start"]
             )
-         # Allow speech to use up to 0.75 seconds
-         # of available silence without overlapping.
-        end = min(
-            end + 0.75,
-            next_start,
-            duration
-        )
-    else:
-        end = min (end+0.75, duration)
+
+            end = min(
+                end + 0.75,
+                next_start,
+                duration
+            )
+
+        else:
+            end = min(end + 0.75, duration)
 
         start_sample = round(start * SAMPLE_RATE)
         end_sample = round(end * SAMPLE_RATE)
@@ -189,34 +191,60 @@ def synchronize_audio(manifest_path):
                 f"Empty decoded audio: {audio_path}"
             )
 
-        # Correct small duration differences
-        # introduced by audio decoding and filtering.
         if len(samples) > available_samples:
 
             trimmed_segments += 1
             samples = samples[:available_samples]
 
+        # Reject digitally silent speech segments.
+        if not np.any(samples):
+            raise RuntimeError(
+                f"Silent audio segment: {audio_path}"
+            )
+
         stop_sample = start_sample + len(samples)
 
-        # Insert speech at its absolute timestamp.
+        # Insert every segment at its absolute timestamp.
         timeline[start_sample:stop_sample] = samples
+
+        inserted_segments += 1
+
+    # Validate that every speech segment was inserted.
+    if inserted_segments != len(segments):
+        raise RuntimeError(
+            f"Only {inserted_segments} of "
+            f"{len(segments)} segments inserted."
+        )
+
+    if not np.any(timeline):
+        raise RuntimeError(
+            "The synchronized audio is completely silent."
+        )
 
     output_path = (
         manifest_path.parent
         / "synchronized_english.wav"
     )
 
-    with wave.open(str(output_path), "wb") as wav_file:
+    temporary_path = (
+        manifest_path.parent
+        / "synchronized_english.tmp.wav"
+    )
+
+    with wave.open(str(temporary_path), "wb") as wav_file:
 
         wav_file.setnchannels(1)
         wav_file.setsampwidth(2)
         wav_file.setframerate(SAMPLE_RATE)
         wav_file.writeframes(timeline.tobytes())
 
+    temporary_path.replace(output_path)
+
     elapsed_time = time.perf_counter() - start_time
 
     print("\nAudio synchronization completed!")
     print(f"Total segments: {len(segments)}")
+    print(f"Inserted segments: {inserted_segments}")
     print(f"Accelerated segments: {accelerated_segments}")
     print(f"High-speed segments: {high_speed_segments}")
     print(f"Trimmed segments: {trimmed_segments}")
